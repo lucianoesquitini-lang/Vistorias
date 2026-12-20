@@ -17,7 +17,7 @@ export const LARGURA = 1240;
 export const ALTURA = 1754;
 export const MARGEM = 72;
 export const UTIL = LARGURA - 2 * MARGEM; // 1096
-const RODAPE = 80;
+const RODAPE = 56;
 export const LIMITE_INFERIOR = ALTURA - MARGEM - RODAPE;
 /** Cabeçalho curto das páginas 2 em diante (logo pequeno, título e evento). */
 const CABECALHO = 58;
@@ -562,15 +562,16 @@ function desenharRodape(c: Ctx, n: number, total: number, logo: HTMLImageElement
     c.restore();
     x += w + 10;
   }
+  // tudo numa linha: logo, LLE Projetos | frase do rodapé ... Página X de Y
   c.font = fonte(15, true);
   c.fillStyle = COR.azul;
   c.fillText(EMPRESA, x, y + 18);
+  x += c.measureText(EMPRESA).width;
   c.font = fonte(15);
   c.fillStyle = COR.secundario;
+  c.fillText(`  |  ${AVISO_RELATORIO}`, x, y + 18);
   const pag = `Página ${n} de ${total}`;
   c.fillText(pag, MARGEM + UTIL - c.measureText(pag).width, y + 18);
-  const linhas = quebrar(c, AVISO_RELATORIO, UTIL);
-  linhas.forEach((l, i) => c.fillText(l, MARGEM, y + 46 + i * 19));
 }
 
 export async function gerarRelatorio(v: Vistoria, fotos: Foto[]): Promise<RelatorioGerado> {
