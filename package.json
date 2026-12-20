@@ -1,0 +1,26 @@
+{
+  "name": "app-vistorias",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "icons": "python3 scripts/gerar-icones.py",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "idb": "^8.0.4",
+    "pdf-lib": "^1.17.1",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0",
+    "workbox-window": "^7.4.1"
+  }
+}
