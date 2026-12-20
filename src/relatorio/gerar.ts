@@ -7,6 +7,7 @@ import {
   secoesParaTipo,
   type ItemChecklist,
 } from '../dados/checklist';
+import { EMPRESA, RESPONSAVEL_TECNICO } from '../dados/empresa';
 import type { BlocoLayout, Foto, Vistoria } from '../dados/modelo';
 import { dataHoraCampoBR, resposta, totais } from '../dados/modelo';
 import { canvasParaBlob, carregarImagem } from '../imagens';
@@ -16,8 +17,11 @@ export const LARGURA = 1240;
 export const ALTURA = 1754;
 export const MARGEM = 72;
 export const UTIL = LARGURA - 2 * MARGEM; // 1096
-const RODAPE = 64;
+const RODAPE = 80;
 export const LIMITE_INFERIOR = ALTURA - MARGEM - RODAPE;
+/** Cabeçalho curto das páginas 2 em diante (logo pequeno, título e evento). */
+const CABECALHO = 58;
+export const TOPO_DEMAIS = MARGEM + CABECALHO;
 
 const COR = {
   texto: '#251f21',
@@ -25,6 +29,10 @@ const COR = {
   verde: '#3d7a63',
   vermelho: '#c81e2b',
   linha: '#e3dede',
+  azul: '#334d8d', // azul do logo da LLE
+  fundo: '#f6f5f5',
+  fundoVerde: '#eef5f1',
+  fundoVermelho: '#fbeeef',
 };
 const FONTE = 'Arial, Helvetica, sans-serif';
 
@@ -86,6 +94,8 @@ interface OpcoesTexto {
   manterComProximo?: boolean;
   /** todas as linhas na mesma página */
   inteiro?: boolean;
+  /** centraliza cada linha na largura útil */
+  centro?: boolean;
 }
 
 /** Texto em linhas. Por padrão cada linha é um bloco, para o texto continuar na página seguinte sem cortar. */
@@ -98,7 +108,8 @@ function texto(ctx: Ctx, conteudo: string, o: OpcoesTexto): Bloco[] {
     c.font = fonte(o.px, o.negrito);
     c.fillStyle = o.cor ?? COR.texto;
     c.textBaseline = 'top';
-    c.fillText(l, MARGEM + recuo, y + Math.round((lh - o.px) / 2));
+    const x = o.centro ? MARGEM + Math.round((UTIL - c.measureText(l).width) / 2) : MARGEM + recuo;
+    c.fillText(l, x, y + Math.round((lh - o.px) / 2));
   };
   if (o.inteiro) {
     const antes = o.espacoAntes ?? 0;
@@ -124,23 +135,28 @@ function texto(ctx: Ctx, conteudo: string, o: OpcoesTexto): Bloco[] {
   });
 }
 
-function rotuloValor(ctx: Ctx, rotulo: string, valor: string): Bloco {
+function rotuloValor(ctx: Ctx, rotulo: string, valor: string, wRot: number, zebra: boolean): Bloco {
   const px = 20;
   const lh = 28;
-  ctx.font = fonte(px, true);
-  const wRot = ctx.measureText(rotulo + ':  ').width;
+  const pad = 9;
   ctx.font = fonte(px);
-  const linhas = quebrar(ctx, valor, UTIL - wRot);
+  const linhas = quebrar(ctx, valor, UTIL - wRot - 32);
   return {
     tipo: 'identificacao',
-    h: lh * linhas.length,
+    h: lh * linhas.length + 2 * pad,
     desenhar(c, y) {
+      const h = lh * linhas.length + 2 * pad;
+      if (zebra) {
+        c.fillStyle = COR.fundo;
+        c.fillRect(MARGEM, y, UTIL, h);
+      }
       c.textBaseline = 'top';
-      c.fillStyle = COR.texto;
+      c.fillStyle = COR.secundario;
       c.font = fonte(px, true);
-      c.fillText(rotulo + ':', MARGEM, y + 4);
+      c.fillText(rotulo, MARGEM + 16, y + pad + 4);
+      c.fillStyle = COR.texto;
       c.font = fonte(px);
-      linhas.forEach((l, i) => c.fillText(l, MARGEM + wRot, y + 4 + i * lh));
+      linhas.forEach((l, i) => c.fillText(l, MARGEM + 16 + wRot, y + pad + 4 + i * lh));
     },
   };
 }
@@ -158,6 +174,52 @@ function tituloSecao(ctx: Ctx, nome: string): Bloco {
       c.fillText(nome, MARGEM, y + 34);
       c.fillStyle = COR.linha;
       c.fillRect(MARGEM, y + 34 + 26 + 10, UTIL, 2);
+      c.fillStyle = COR.azul;
+      c.fillRect(MARGEM, y + 34 + 26 + 9, 72, 4);
+    },
+  };
+}
+
+function arredondado(c: Ctx, x: number, y: number, w: number, h: number, r: number) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+/** Linha da verificação por seção: etiqueta colorida com o status e o texto do item ao lado. */
+function linhaVerificacao(ctx: Ctx, status: string, itemTexto: string, cor: string, fundo: string, ultimo: boolean): Bloco {
+  const px = 18;
+  const lh = 25;
+  const wTag = 150;
+  const recuo = 16;
+  const xTexto = MARGEM + recuo + wTag + 16;
+  ctx.font = fonte(px);
+  const linhas = quebrar(ctx, itemTexto, MARGEM + UTIL - xTexto);
+  const pad = 7;
+  const h = linhas.length * lh + 2 * pad;
+  return {
+    tipo: 'verificacao',
+    h,
+    desenhar(c, y) {
+      c.fillStyle = fundo;
+      arredondado(c, MARGEM + recuo, y + pad, wTag, 26, 6);
+      c.fill();
+      c.font = fonte(15, true);
+      c.fillStyle = cor;
+      c.textBaseline = 'top';
+      const wS = c.measureText(status).width;
+      c.fillText(status, MARGEM + recuo + Math.round((wTag - wS) / 2), y + pad + 5);
+      c.font = fonte(px);
+      c.fillStyle = COR.texto;
+      linhas.forEach((l, i) => c.fillText(l, xTexto, y + pad + 2 + i * lh));
+      if (!ultimo) {
+        c.fillStyle = COR.linha;
+        c.fillRect(MARGEM + recuo, y + h - 1, UTIL - recuo, 1);
+      }
     },
   };
 }
@@ -198,9 +260,9 @@ export interface PaginaPronta {
 }
 
 /** Distribui os blocos em páginas: quebra antes de um bloco que não cabe e não deixa título sozinho no fim. */
-export function paginar(blocos: Bloco[], topo = MARGEM, limite = LIMITE_INFERIOR): PaginaPronta[] {
+export function paginar(blocos: Bloco[], topoPrimeira = MARGEM, limite = LIMITE_INFERIOR, topo = TOPO_DEMAIS): PaginaPronta[] {
   const paginas: PaginaPronta[] = [{ blocos: [] }];
-  let y = topo;
+  let y = topoPrimeira;
   for (let i = 0; i < blocos.length; i++) {
     const b = blocos[i];
     let necessario = b.h;
@@ -271,16 +333,25 @@ export async function montarBlocos(ctx: Ctx, v: Vistoria, fotos: Foto[], logo: H
 
   // 1. Logo
   if (logo) {
-    const h = 64;
+    const h = 84;
     const w = Math.round((logo.naturalWidth / logo.naturalHeight) * h);
-    blocos.push({ tipo: 'logo', h: h + 24, desenhar: (c, y) => c.drawImage(logo, MARGEM, y, w, h) });
+    blocos.push({ tipo: 'logo', h: h + 30, desenhar: (c, y) => c.drawImage(logo, MARGEM + Math.round((UTIL - w) / 2), y, w, h) });
   }
-  // 2. Título e subtítulo
-  blocos.push(...texto(ctx, 'Relatório de vistoria técnica', { px: 34, negrito: true, tipo: 'titulo', inteiro: true, entrelinha: 1.25 }));
+  // 2. Título e subtítulo, centralizados
+  blocos.push(...texto(ctx, 'Relatório de vistoria técnica', { px: 34, negrito: true, tipo: 'titulo', inteiro: true, entrelinha: 1.25, centro: true }));
   const tipoTxt = TIPOS_ESTRUTURA.find((t) => t.valor === id.tipo)?.subtitulo ?? '';
   const sub = [tipoTxt, id.elemento, id.evento].filter(Boolean).join(' - ');
-  if (sub) blocos.push(...texto(ctx, sub, { px: 19, cor: COR.secundario, espacoAntes: 6, tipo: 'subtitulo', inteiro: true }));
-  blocos.push({ tipo: 'linha', h: 22, desenhar: (c, y) => { c.fillStyle = COR.linha; c.fillRect(MARGEM, y + 12, UTIL, 2); } });
+  if (sub) blocos.push(...texto(ctx, sub, { px: 19, cor: COR.secundario, espacoAntes: 6, tipo: 'subtitulo', inteiro: true, centro: true }));
+  blocos.push({
+    tipo: 'linha',
+    h: 30,
+    desenhar: (c, y) => {
+      c.fillStyle = COR.linha;
+      c.fillRect(MARGEM, y + 18, UTIL, 2);
+      c.fillStyle = COR.azul;
+      c.fillRect(MARGEM + Math.round((UTIL - 120) / 2), y + 17, 120, 4);
+    },
+  });
 
   // 3. Identificação
   blocos.push(tituloSecao(ctx, 'Identificação'));
@@ -295,23 +366,69 @@ export async function montarBlocos(ctx: Ctx, v: Vistoria, fotos: Foto[], logo: H
     ['Tipo de estrutura', TIPOS_ESTRUTURA.find((t) => t.valor === id.tipo)?.rotulo ?? ''],
     ['Elemento vistoriado', id.elemento],
   ];
-  for (const [r, val] of campos) if (val && val.trim()) blocos.push(rotuloValor(ctx, r, val.trim()));
+  const preenchidos = campos.filter(([, val]) => val && val.trim());
+  const rt = RESPONSAVEL_TECNICO;
+  const linhasRT: [string, string][] = [
+    ['Nome', rt.nome],
+    ['Registros', `CREA: ${rt.crea}   |   CFT/BR: ${rt.cft}`],
+    ['Empresa', EMPRESA],
+  ];
+  ctx.font = fonte(20, true);
+  const wRot = Math.max(...[...preenchidos, ...linhasRT].map(([r]) => ctx.measureText(r).width)) + 28;
+  blocos.push(espaco(8));
+  preenchidos.forEach(([r, val], i) => blocos.push(rotuloValor(ctx, r, val.trim(), wRot, i % 2 === 0)));
+
+  // Responsável técnico (dados das análises de projetos da LLE)
+  blocos.push(tituloSecao(ctx, 'Responsável técnico'));
+  blocos.push(espaco(8));
+  linhasRT.forEach(([r, val], i) => blocos.push(rotuloValor(ctx, r, val, wRot, i % 2 === 0)));
 
   // 4. Resultado
   blocos.push(tituloSecao(ctx, 'Resultado'));
   const conc = CONCLUSOES.find((c) => c.valor === v.conclusao);
   const corConc = v.conclusao === 'apto' ? COR.verde : v.conclusao === 'inapto' ? COR.vermelho : COR.texto;
-  blocos.push(...texto(ctx, conc ? conc.rotulo : 'Não concluído', { px: 24, negrito: true, cor: corConc, tipo: 'resultado', inteiro: true, manterComProximo: true, espacoAntes: 4 }));
+  const fundoConc = v.conclusao === 'apto' ? COR.fundoVerde : v.conclusao === 'inapto' ? COR.fundoVermelho : COR.fundo;
   const t = totais(v);
-  blocos.push(
-    ...texto(ctx, `Itens: ${t.itens}  |  Conformes: ${t.conformes}  |  Não conformes: ${t.naoConformes}  |  Não se aplica: ${t.naoSeAplica}  |  Pendentes: ${t.pendentes}`, {
-      px: 17,
-      cor: COR.secundario,
-      tipo: 'totais',
-      inteiro: true,
-      espacoAntes: 4,
-    }),
-  );
+  const celulas: [string, number, string][] = [
+    ['Itens', t.itens, COR.texto],
+    ['Conformes', t.conformes, COR.verde],
+    ['Não conformes', t.naoConformes, COR.vermelho],
+    ['Não se aplica', t.naoSeAplica, COR.secundario],
+    ['Pendentes', t.pendentes, COR.secundario],
+  ];
+  blocos.push({
+    tipo: 'resultado-quadro',
+    h: 12 + 190,
+    desenhar(c, y) {
+      const y0 = y + 12;
+      c.fillStyle = fundoConc;
+      arredondado(c, MARGEM, y0, UTIL, 190, 12);
+      c.fill();
+      c.fillStyle = corConc;
+      c.fillRect(MARGEM, y0 + 12, 8, 190 - 24);
+      c.textBaseline = 'top';
+      c.font = fonte(16, true);
+      c.fillStyle = COR.secundario;
+      c.fillText('Resultado da vistoria', MARGEM + 32, y0 + 22);
+      c.font = fonte(30, true);
+      c.fillStyle = corConc;
+      c.fillText(conc ? conc.rotulo : 'Não concluído', MARGEM + 32, y0 + 46);
+      const wCel = Math.floor((UTIL - 64) / celulas.length);
+      celulas.forEach(([rot, n, cor], k) => {
+        const x = MARGEM + 32 + k * wCel;
+        c.fillStyle = '#ffffff';
+        arredondado(c, x, y0 + 98, wCel - 12, 76, 8);
+        c.fill();
+        c.font = fonte(28, true);
+        c.fillStyle = cor;
+        const ns = String(n);
+        c.fillText(ns, x + Math.round((wCel - 12 - c.measureText(ns).width) / 2), y0 + 106);
+        c.font = fonte(15);
+        c.fillStyle = COR.secundario;
+        c.fillText(rot, x + Math.round((wCel - 12 - c.measureText(rot).width) / 2), y0 + 144);
+      });
+    },
+  });
 
   // 5. Não conformidades
   const ncs: { it: ItemChecklist; secao: string }[] = [];
@@ -332,11 +449,12 @@ export async function montarBlocos(ctx: Ctx, v: Vistoria, fotos: Foto[], logo: H
   blocos.push(tituloSecao(ctx, 'Verificação por seção'));
   secoes.forEach((s, si) => {
     blocos.push(...texto(ctx, s.nome, { px: 20, negrito: true, espacoAntes: si ? 18 : 6, tipo: 'secao-nome', manterComProximo: true, inteiro: true }));
-    for (const it of s.itens) {
+    s.itens.forEach((it, k) => {
       const st = resposta(v, it.id).status;
       const cor = st === 'C' ? COR.verde : st === 'NC' ? COR.vermelho : COR.secundario;
-      blocos.push(...texto(ctx, `${NOME_STATUS[st]}  -  ${it.texto}`, { px: 18, cor, recuo: 16, espacoAntes: 4, tipo: 'verificacao', inteiro: true }));
-    }
+      const fundo = st === 'C' ? COR.fundoVerde : st === 'NC' ? COR.fundoVermelho : COR.fundo;
+      blocos.push(linhaVerificacao(ctx, NOME_STATUS[st], it.texto, cor, fundo, k === s.itens.length - 1));
+    });
   });
 
   // 7. Registro fotográfico - demais itens
@@ -364,40 +482,95 @@ export async function montarBlocos(ctx: Ctx, v: Vistoria, fotos: Foto[], logo: H
   const posNormas = normas.map((b) => { const y0 = hNormas; hNormas += b.h; return y0; });
   blocos.push({ tipo: 'normas', h: hNormas, desenhar: (c, y) => normas.forEach((b, i) => b.desenhar(c, y + posNormas[i])) });
 
-  // 10. Assinaturas
+  // 10. Assinaturas: responsável técnico no centro (como nas análises da LLE) e as duas assinaturas de campo abaixo
   const nomeVist = id.vistoriador.trim();
+  const linhasRTAss = [rt.titulos, `Nome: ${rt.nome.toUpperCase()}`, `CREA: ${rt.crea}`, `CFT/BR: ${rt.cft}`, EMPRESA];
   ctx.font = fonte(17);
   const leg1 = quebrar(ctx, `Vistoriador: ${nomeVist}`, 520);
   const leg2 = quebrar(ctx, 'Responsável pela estrutura / montadora', 520);
   const nLeg = Math.max(leg1.length, leg2.length);
+  const hRT = 110 + 10 + linhasRTAss.length * 24;
   blocos.push({
     tipo: 'assinaturas',
-    h: 120 + 10 + nLeg * 23 + 10,
+    h: hRT + 110 + 10 + nLeg * 23 + 10,
     desenhar(c, y) {
-      const yl = y + 120;
+      c.textBaseline = 'top';
+      // responsável técnico
+      const wl = 620;
+      const xl = MARGEM + Math.round((UTIL - wl) / 2);
+      c.fillStyle = COR.texto;
+      c.fillRect(xl, y + 110, wl, 2);
+      linhasRTAss.forEach((l, i) => {
+        c.font = fonte(i === 1 ? 17 : 16, i === 1);
+        c.fillStyle = i === 0 || i === 1 ? COR.texto : COR.secundario;
+        const lw = c.measureText(l).width;
+        c.fillText(l, MARGEM + Math.round((UTIL - lw) / 2), y + 120 + i * 24);
+      });
+      // vistoriador e montadora
+      const yl = y + hRT + 110;
       const xs = [MARGEM, MARGEM + UTIL - 520];
       c.fillStyle = COR.texto;
       xs.forEach((x) => c.fillRect(x, yl, 520, 2));
       c.font = fonte(17);
-      c.textBaseline = 'top';
       [leg1, leg2].forEach((leg, k) => leg.forEach((l, i) => c.fillText(l, xs[k], yl + 10 + i * 23)));
     },
   });
   return blocos;
 }
 
-function desenharRodape(c: Ctx, n: number, total: number) {
-  const y = LIMITE_INFERIOR + 22;
+/** Só a marca do logo (os prédios), sem as letras: usada pequena e discreta no rodapé. */
+const MARCA_LARGURA = 0.26; // fração da largura do logo ocupada pelos prédios
+
+function desenharCabecalho(c: Ctx, logo: HTMLImageElement | null, evento: string) {
+  const y = MARGEM;
+  let x = MARGEM;
+  c.textBaseline = 'top';
+  if (logo) {
+    const h = 30;
+    const w = Math.round((logo.naturalWidth / logo.naturalHeight) * h);
+    c.drawImage(logo, MARGEM, y, w, h);
+    x += w + 18;
+  }
+  c.font = fonte(15, true);
+  c.fillStyle = COR.secundario;
+  c.fillText('Relatório de vistoria técnica', x, y + 8);
+  if (evento) {
+    c.font = fonte(15);
+    const wTit = c.measureText('Relatório de vistoria técnica').width;
+    const max = MARGEM + UTIL - (x + wTit + 40);
+    let e = evento;
+    while (e.length > 1 && c.measureText(e).width > max) e = e.slice(0, -2) + '…';
+    c.fillText(e, MARGEM + UTIL - c.measureText(e).width, y + 8);
+  }
+  c.fillStyle = COR.linha;
+  c.fillRect(MARGEM, y + 42, UTIL, 2);
+}
+
+function desenharRodape(c: Ctx, n: number, total: number, logo: HTMLImageElement | null) {
+  const y = LIMITE_INFERIOR + 16;
   c.fillStyle = COR.linha;
   c.fillRect(MARGEM, y, UTIL, 2);
+  c.textBaseline = 'top';
+  let x = MARGEM;
+  if (logo) {
+    const sw = Math.round(logo.naturalWidth * MARCA_LARGURA);
+    const h = 24;
+    const w = Math.round((sw / logo.naturalHeight) * h);
+    c.save();
+    c.globalAlpha = 0.75;
+    c.drawImage(logo, 0, 0, sw, logo.naturalHeight, MARGEM, y + 12, w, h);
+    c.restore();
+    x += w + 10;
+  }
+  c.font = fonte(15, true);
+  c.fillStyle = COR.azul;
+  c.fillText(EMPRESA, x, y + 18);
   c.font = fonte(15);
   c.fillStyle = COR.secundario;
-  c.textBaseline = 'top';
   const pag = `Página ${n} de ${total}`;
-  const wPag = c.measureText(pag).width;
-  const linhas = quebrar(c, AVISO_RELATORIO, UTIL - wPag - 24);
-  linhas.forEach((l, i) => c.fillText(l, MARGEM, y + 12 + i * 19));
-  c.fillText(pag, MARGEM + UTIL - wPag, y + 12);
+  c.fillText(pag, MARGEM + UTIL - c.measureText(pag).width, y + 18);
+  const linhas = quebrar(c, AVISO_RELATORIO, UTIL);
+  linhas.forEach((l, i) => c.fillText(l, MARGEM, y + 46 + i * 19));
 }
 
 export async function gerarRelatorio(v: Vistoria, fotos: Foto[]): Promise<RelatorioGerado> {
@@ -413,12 +586,13 @@ export async function gerarRelatorio(v: Vistoria, fotos: Foto[]): Promise<Relato
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, LARGURA, ALTURA);
+    if (i > 0) desenharCabecalho(ctx, logo, v.ident.evento.trim());
     for (const { b, y } of paginas[i].blocos) {
       ctx.save();
       b.desenhar(ctx, y);
       ctx.restore();
     }
-    desenharRodape(ctx, i + 1, paginas.length);
+    desenharRodape(ctx, i + 1, paginas.length, logo);
     imagens.push(await canvasParaBlob(canvas, 'image/jpeg', 0.85));
   }
   canvas.width = canvas.height = 0;
