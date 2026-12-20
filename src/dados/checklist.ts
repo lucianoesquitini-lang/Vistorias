@@ -130,7 +130,7 @@ export const AVISO_APP =
   'O checklist apoia a vistoria de campo e não substitui a análise nem o laudo do responsável técnico.';
 
 export const AVISO_RELATORIO =
-  'Este relatório apoia o registro da vistoria e não substitui a análise e o laudo do responsável técnico pela estrutura.';
+  'Relatório de vistoria presencial.';
 
 /** Seções que aparecem para o tipo escolhido. Sem tipo escolhido, mostra todas. */
 export function secoesParaTipo(tipo: TipoEstrutura): SecaoChecklist[] {
