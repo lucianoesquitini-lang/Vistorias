@@ -297,8 +297,8 @@ export interface RelatorioGerado {
   layout: { limiteSuperior: number; limiteInferior: number; paginas: BlocoLayout[][] };
 }
 
-async function carregarLogo(): Promise<HTMLImageElement | null> {
-  for (const nome of ['logo-lle.png', 'logo-lle.jpg']) {
+async function carregarLogo(arquivos: string[] = ['logo-lle.png', 'logo-lle.jpg']): Promise<HTMLImageElement | null> {
+  for (const nome of arquivos) {
     try {
       const r = await fetch(import.meta.env.BASE_URL + nome);
       if (!r.ok) continue;
@@ -518,9 +518,6 @@ export async function montarBlocos(ctx: Ctx, v: Vistoria, fotos: Foto[], logo: H
   return blocos;
 }
 
-/** Só a marca do logo (os prédios), sem as letras: usada pequena e discreta no rodapé. */
-const MARCA_LARGURA = 0.26; // fração da largura do logo ocupada pelos prédios
-
 function desenharCabecalho(c: Ctx, logo: HTMLImageElement | null, evento: string) {
   const y = MARGEM;
   let x = MARGEM;
@@ -552,13 +549,13 @@ function desenharRodape(c: Ctx, n: number, total: number, logo: HTMLImageElement
   c.fillRect(MARGEM, y, UTIL, 2);
   c.textBaseline = 'top';
   let x = MARGEM;
+  // marca: só o "lle" do logo, pequena e discreta
   if (logo) {
-    const sw = Math.round(logo.naturalWidth * MARCA_LARGURA);
     const h = 24;
-    const w = Math.round((sw / logo.naturalHeight) * h);
+    const w = Math.round((logo.naturalWidth / logo.naturalHeight) * h);
     c.save();
     c.globalAlpha = 0.75;
-    c.drawImage(logo, 0, 0, sw, logo.naturalHeight, MARGEM, y + 12, w, h);
+    c.drawImage(logo, MARGEM, y + 12, w, h);
     c.restore();
     x += w + 10;
   }
@@ -580,6 +577,8 @@ export async function gerarRelatorio(v: Vistoria, fotos: Foto[]): Promise<Relato
   canvas.height = ALTURA;
   const ctx = canvas.getContext('2d')!;
   const logo = await carregarLogo();
+  // cabeçalho das páginas 2 em diante e rodapé usam só a marca ("lle"); sem ela, o logo inteiro
+  const marca = (await carregarLogo(['logo-lle-marca.png'])) ?? logo;
   const blocos = await montarBlocos(ctx, v, fotos, logo);
   const paginas = paginar(blocos);
   const imagens: Blob[] = [];
@@ -587,13 +586,13 @@ export async function gerarRelatorio(v: Vistoria, fotos: Foto[]): Promise<Relato
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, LARGURA, ALTURA);
-    if (i > 0) desenharCabecalho(ctx, logo, v.ident.evento.trim());
+    if (i > 0) desenharCabecalho(ctx, marca, v.ident.evento.trim());
     for (const { b, y } of paginas[i].blocos) {
       ctx.save();
       b.desenhar(ctx, y);
       ctx.restore();
     }
-    desenharRodape(ctx, i + 1, paginas.length, logo);
+    desenharRodape(ctx, i + 1, paginas.length, marca);
     imagens.push(await canvasParaBlob(canvas, 'image/jpeg', 0.85));
   }
   canvas.width = canvas.height = 0;

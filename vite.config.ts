@@ -14,7 +14,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['icon-180.png', 'icon-192.png', 'icon-512.png', 'logo-lle.png'],
+      includeAssets: ['icon-180.png', 'icon-192.png', 'icon-512.png', 'logo-lle.png', 'logo-lle-marca.png'],
       manifest: {
         name: 'Vistorias',
         short_name: 'Vistorias',

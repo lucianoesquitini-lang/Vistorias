@@ -1,25 +1,42 @@
-"""Gera o logo recortado e os ícones do app a partir de recursos/logo-lle-original.png."""
+"""Gera o logo, a marca e os ícones do app a partir dos arquivos em recursos/.
+
+Logo atual (dez/2026), arquivos da pasta Muse > Logo LLE:
+- recursos/logo-lle-original.png: logo inteiro, fundo transparente
+- recursos/logo-lle-avatar.png: só "lle" com a barra, fundo branco (ícones)
+- recursos/logo-lle-avatar-transparente.png: o mesmo, sem o fundo branco (rodapé e cabeçalho do relatório)
+
+Saídas em public/:
+- logo-lle.png: logo inteiro recortado, transparente (capa do relatório)
+- logo-lle-marca.png: "lle" recortado, transparente (cabeçalho das páginas e rodapé)
+- icon-*.png: "lle" sobre fundo branco (ícone do app; no iPhone não pode ser transparente)
+"""
 from PIL import Image
 import os
-base = os.path.join(os.path.dirname(__file__), '..', 'public')
-orig = Image.open(os.path.join(os.path.dirname(__file__), '..', 'recursos', 'logo-lle-original.png')).convert('RGBA')
-# fundo branco
-bg = Image.new('RGBA', orig.size, (255, 255, 255, 255)); bg.alpha_composite(orig)
-rgb = bg.convert('RGB')
-# recorte do conteúdo (pixels não brancos)
-gray = rgb.convert('L').point(lambda v: 255 if v < 235 else 0)
-bbox = gray.getbbox()
-pad = 6
-crop = rgb.crop((max(0, bbox[0]-pad), max(0, bbox[1]-pad), min(rgb.width, bbox[2]+pad), min(rgb.height, bbox[3]+pad)))
-crop.save(os.path.join(base, 'logo-lle.png'))
-# ícone: só o desenho dos prédios (lado esquerdo do logo)
-left = rgb.crop((bbox[0], bbox[1], int(rgb.width*0.30), bbox[3]))
-g2 = left.convert('L').point(lambda v: 255 if v < 235 else 0)
-b2 = g2.getbbox(); mark = left.crop(b2)
+aqui = os.path.dirname(__file__)
+base = os.path.join(aqui, '..', 'public')
+rec = os.path.join(aqui, '..', 'recursos')
+
+
+def recortar(img, folga=0.04):
+    """Recorta o conteúdo (pixels não transparentes e não brancos) com uma folga."""
+    rgba = img.convert('RGBA')
+    bg = Image.new('RGBA', rgba.size, (255, 255, 255, 255)); bg.alpha_composite(rgba)
+    bbox = bg.convert('L').point(lambda v: 255 if v < 235 else 0).getbbox()
+    pad = int(folga * (bbox[3] - bbox[1]))
+    return rgba.crop((max(0, bbox[0]-pad), max(0, bbox[1]-pad), min(rgba.width, bbox[2]+pad), min(rgba.height, bbox[3]+pad)))
+
+
+def reduzir(img, largura):
+    if img.width > largura:
+        img = img.resize((largura, round(img.height * largura / img.width)), Image.LANCZOS)
+    return img
+
+
+logo = reduzir(recortar(Image.open(os.path.join(rec, 'logo-lle-original.png'))), 1000)
+logo.save(os.path.join(base, 'logo-lle.png'))
+marca = reduzir(recortar(Image.open(os.path.join(rec, 'logo-lle-avatar-transparente.png'))), 400)
+marca.save(os.path.join(base, 'logo-lle-marca.png'))
+avatar = Image.open(os.path.join(rec, 'logo-lle-avatar.png')).convert('RGB')
 for size in (180, 192, 512):
-    icon = Image.new('RGB', (size, size), (255, 255, 255))
-    inner = int(size * 0.66)
-    m = mark.copy(); m.thumbnail((inner, inner), Image.LANCZOS)
-    icon.paste(m, ((size - m.width)//2, (size - m.height)//2))
-    icon.save(os.path.join(base, f'icon-{size}.png'))
-print('ok', crop.size, mark.size)
+    avatar.resize((size, size), Image.LANCZOS).save(os.path.join(base, f'icon-{size}.png'))
+print('ok', logo.size, marca.size)
